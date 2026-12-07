@@ -1,0 +1,232 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+title Windows Quick Fix Toolkit
+color 0B
+
+:: Request administrator permission when required.
+fltmc >nul 2>&1
+if errorlevel 1 (
+    echo Requesting administrator permission...
+    powershell.exe -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    exit /b
+)
+
+:MENU
+cls
+echo ==================================================
+echo            WINDOWS QUICK FIX TOOLKIT
+echo ==================================================
+echo.
+echo  [1] Flush DNS Cache
+echo  [2] Reset Winsock
+echo  [3] Reset TCP/IP
+echo  [4] Release and Renew IP Address
+echo  [5] Show Network Information
+echo  [6] Test Internet Connection
+echo  [7] Clear User Temporary Files
+echo  [8] Repair Windows Files (DISM + SFC)
+echo  [9] Run Network Repair Pack
+echo  [0] Exit
+echo.
+choice /c 1234567890 /n /m "Choose an option [0-9]: "
+
+if errorlevel 10 goto EXIT
+if errorlevel 9 goto NETWORKPACK
+if errorlevel 8 goto SYSTEMREPAIR
+if errorlevel 7 goto TEMP
+if errorlevel 6 goto PINGTEST
+if errorlevel 5 goto NETINFO
+if errorlevel 4 goto IPREFRESH
+if errorlevel 3 goto TCPIP
+if errorlevel 2 goto WINSOCK
+if errorlevel 1 goto DNS
+goto MENU
+
+:DNS
+cls
+echo ==================================================
+echo                  FLUSH DNS CACHE
+echo ==================================================
+echo.
+ipconfig /flushdns
+echo.
+echo DNS cache operation completed.
+pause
+goto MENU
+
+:WINSOCK
+cls
+echo ==================================================
+echo                   RESET WINSOCK
+echo ==================================================
+echo.
+echo This may require a Windows restart.
+echo.
+netsh winsock reset
+echo.
+pause
+goto MENU
+
+:TCPIP
+cls
+echo ==================================================
+echo                   RESET TCP/IP
+echo ==================================================
+echo.
+echo WARNING: Custom static IP, VPN, or proxy-related network settings
+echo may need to be checked again after this reset.
+echo.
+choice /c YN /n /m "Continue? [Y/N]: "
+if errorlevel 2 goto MENU
+
+echo.
+netsh int ip reset "%TEMP%\tcpip-reset.log"
+echo.
+echo TCP/IP reset completed. Restart Windows before testing again.
+echo Reset log: %TEMP%\tcpip-reset.log
+pause
+goto MENU
+
+:IPREFRESH
+cls
+echo ==================================================
+echo             RELEASE AND RENEW IP ADDRESS
+echo ==================================================
+echo.
+echo WARNING: This temporarily disconnects the network.
+echo Do not run it during Remote Desktop, VPN, downloads, or online work.
+echo.
+choice /c YN /n /m "Continue? [Y/N]: "
+if errorlevel 2 goto MENU
+
+echo.
+ipconfig /release
+ipconfig /renew
+echo.
+echo IP address refresh completed.
+pause
+goto MENU
+
+:NETINFO
+cls
+echo ==================================================
+echo               NETWORK INFORMATION
+echo ==================================================
+echo.
+echo Privacy note: Do not post this screen publicly. It can contain
+echo local IP addresses, adapter names, DNS servers, and MAC addresses.
+echo.
+ipconfig /all
+echo.
+pause
+goto MENU
+
+:PINGTEST
+cls
+echo ==================================================
+echo              TEST INTERNET CONNECTION
+echo ==================================================
+echo.
+echo Testing DNS resolution and an HTTPS connection to Microsoft...
+echo.
+powershell.exe -NoProfile -Command "Test-NetConnection -ComputerName 'www.microsoft.com' -Port 443 -InformationLevel Detailed | Select-Object ComputerName,RemoteAddress,RemotePort,InterfaceAlias,TcpTestSucceeded | Format-List"
+echo.
+echo TcpTestSucceeded = True means the HTTPS connection test succeeded.
+pause
+goto MENU
+
+:TEMP
+cls
+echo ==================================================
+echo             CLEAR USER TEMPORARY FILES
+echo ==================================================
+echo.
+echo This removes files only from the current user's TEMP folder.
+echo Files currently in use will be skipped.
+echo.
+choice /c YN /n /m "Continue? [Y/N]: "
+if errorlevel 2 goto MENU
+
+echo.
+echo Cleaning: %TEMP%
+del /f /s /q "%TEMP%\*" >nul 2>&1
+for /d %%D in ("%TEMP%\*") do rd /s /q "%%D" >nul 2>&1
+echo.
+echo Temporary-file cleanup completed. Locked files were skipped.
+pause
+goto MENU
+
+:SYSTEMREPAIR
+cls
+echo ==================================================
+echo             REPAIR WINDOWS SYSTEM FILES
+echo ==================================================
+echo.
+echo Save your work first. This process can take several minutes.
+echo Do not close this window while either scan is running.
+echo.
+choice /c YN /n /m "Start DISM and SFC repair? [Y/N]: "
+if errorlevel 2 goto MENU
+
+echo.
+echo Step 1 of 2: Repairing the Windows component store...
+DISM.exe /Online /Cleanup-Image /RestoreHealth
+if errorlevel 1 (
+    echo.
+    echo DISM reported an error. Review the message above before continuing.
+    pause
+    goto MENU
+)
+
+echo.
+echo Step 2 of 2: Scanning and repairing protected system files...
+sfc /scannow
+echo.
+echo Repair sequence completed. Restart Windows if repairs were made.
+pause
+goto MENU
+
+:NETWORKPACK
+cls
+echo ==================================================
+echo                NETWORK REPAIR PACK
+echo ==================================================
+echo.
+echo This pack will:
+echo   - Flush the DNS cache
+echo   - Reset Winsock
+echo   - Reset TCP/IP
+echo.
+echo WARNING: A restart will be required. Custom static IP, VPN,
+echo proxy, or enterprise network settings may be affected.
+echo Do not run this on a work-managed PC without IT approval.
+echo Do not run it over Remote Desktop or an active VPN session.
+echo.
+choice /c YN /n /m "Continue with the network repair pack? [Y/N]: "
+if errorlevel 2 goto MENU
+
+echo.
+echo Step 1 of 3: Flushing DNS cache...
+ipconfig /flushdns
+
+echo.
+echo Step 2 of 3: Resetting Winsock...
+netsh winsock reset
+
+echo.
+echo Step 3 of 3: Resetting TCP/IP...
+netsh int ip reset "%TEMP%\network-reset.log"
+
+echo.
+echo Network repair pack completed.
+echo Restart Windows before testing the connection again.
+echo Reset log: %TEMP%\network-reset.log
+pause
+goto MENU
+
+:EXIT
+cls
+echo Windows Quick Fix Toolkit closed.
+timeout /t 1 >nul
+endlocal
+exit /b
